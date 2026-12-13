@@ -42,8 +42,8 @@ pub fn composite_with_seamless_bg(
     let tw = target_w.max(1) as usize;
     let th = target_h.max(1) as usize;
 
-    let sample_depth_x = ((fg_w as f32 * params.sample_depth.clamp(0.02, 0.25)).round() as usize).clamp(2, fg_w.max(2));
-    let sample_depth_y = ((fg_h as f32 * params.sample_depth.clamp(0.02, 0.25)).round() as usize).clamp(2, fg_h.max(2));
+    let sample_depth_x = ((fg_w as f32 * params.sample_depth.clamp(0.02, 0.25)).round() as usize).clamp(2, fg_w.max(2)).min(fg_w);
+    let sample_depth_y = ((fg_h as f32 * params.sample_depth.clamp(0.02, 0.25)).round() as usize).clamp(2, fg_h.max(2)).min(fg_h);
 
     // Average inner strips along all four edges
     let mut left_strip = vec![[0.0f32; 3]; fg_h];
@@ -193,9 +193,9 @@ pub fn composite_with_seamless_bg(
     let fh_px = (fg_h as f32 * feather_frac).max(0.0);
 
     let left_exposed = placed.x > 0;
-    let right_exposed = placed.x + placed.w as i32 <= target_w as i32;
+    let right_exposed = placed.x + (placed.w as i32) < target_w as i32;
     let top_exposed = placed.y > 0;
-    let bot_exposed = placed.y + placed.h as i32 <= target_h as i32;
+    let bot_exposed = placed.y + (placed.h as i32) < target_h as i32;
 
     let fg_raw = fg.as_raw();
     let out_raw = canvas.as_mut();

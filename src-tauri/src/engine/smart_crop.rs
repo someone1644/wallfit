@@ -77,15 +77,15 @@ pub fn compute_auto_crop_offset(
         }
     }
 
-    // Map best cover window center back into normalized offset_x / offset_y relative to contain-fit scale
-    // In cover mode, pan offset in [-1, 1] maps linearly across the slack!
+    // Inverse of the mapping in `render`: crop origin = slack * (0.5 - offset * 0.5),
+    // so +1 is the left/top edge of the source and -1 is the right/bottom edge.
     let ox = if max_x > 0 {
-        ((best_x as f32 / max_x as f32) * 2.0 - 1.0) * 0.85
+        1.0 - (best_x as f32 / max_x as f32) * 2.0
     } else {
         0.0
     };
     let oy = if max_y > 0 {
-        ((best_y as f32 / max_y as f32) * 2.0 - 1.0) * 0.85
+        1.0 - (best_y as f32 / max_y as f32) * 2.0
     } else {
         0.0
     };

@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Keep the WebView bridge methods in minified release builds.
+-keepclassmembers class com.wallfit.studio.** {
+  @android.webkit.JavascriptInterface <methods>;
+}

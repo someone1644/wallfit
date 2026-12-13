@@ -130,12 +130,26 @@ export function computePlacedRectNormalized(
   targetH: number,
   offsetX: number,
   offsetY: number,
-  scale: number
+  scale: number,
+  mode: FitMode
 ) {
   const sw = Math.max(1, srcW);
   const sh = Math.max(1, srcH);
   const tw = Math.max(1, targetW);
   const th = Math.max(1, targetH);
+  if (mode === "smartCrop") {
+    const coverScale = Math.max(tw / sw, th / sh) * Math.min(4, Math.max(1, scale));
+    const cw = sw * coverScale;
+    const ch = sh * coverScale;
+    const tx = 0.5 - Math.min(1, Math.max(-1, offsetX)) * 0.5;
+    const ty = 0.5 - Math.min(1, Math.max(-1, offsetY)) * 0.5;
+    return {
+      xFrac: (-(cw - tw) * tx) / tw,
+      yFrac: (-(ch - th) * ty) / th,
+      wFrac: cw / tw,
+      hFrac: ch / th,
+    };
+  }
   const baseScale = Math.min(tw / sw, th / sh);
   const clampedScale = Math.min(4.0, Math.max(0.2, scale));
   const w = Math.max(1, sw * baseScale * clampedScale);

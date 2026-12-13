@@ -171,6 +171,7 @@ export function App() {
   // Desktop drag-and-drop file support via Tauri Webview API
   useEffect(() => {
     let unlisten: (() => void) | null = null;
+    let cancelled = false;
     getCurrentWebview()
       .onDragDropEvent((event) => {
         if (event.payload.type === "drop" && event.payload.paths.length > 0) {
@@ -178,11 +179,14 @@ export function App() {
         }
       })
       .then((fn) => {
-        unlisten = fn;
+        // The effect may already be cleaned up by the time the listener registers.
+        if (cancelled) fn();
+        else unlisten = fn;
       })
       .catch(() => {});
 
     return () => {
+      cancelled = true;
       if (unlisten) unlisten();
     };
   }, [loadFromPath]);
@@ -191,7 +195,8 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || exportOpen) return;
+      const modified = e.ctrlKey || e.metaKey || e.altKey;
 
       if (e.code === "Space" && imageMeta) {
         e.preventDefault();
@@ -199,9 +204,9 @@ export function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && imageMeta) {
         e.preventDefault();
         setExportOpen(true);
-      } else if (e.key.toLowerCase() === "r" && imageMeta) {
+      } else if (!modified && e.key.toLowerCase() === "r" && imageMeta) {
         setParams((p) => ({ ...p, offsetX: 0, offsetY: 0, scale: 1 }));
-      } else if (e.key.toLowerCase() === "b" && imageMeta) {
+      } else if (!modified && e.key.toLowerCase() === "b" && imageMeta) {
         setBrushActive((b) => !b);
       }
     };
@@ -216,7 +221,7 @@ export function App() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [imageMeta]);
+  }, [imageMeta, exportOpen]);
 
   const handleChangeParams = useCallback(
     (updater: (prev: RenderParams) => RenderParams, interacting = false) => {
@@ -272,6 +277,12 @@ export function App() {
     },
     [imageMeta, params.targetWidth, params.targetHeight, params.maskPngB64]
   );
+
+  // Smart Crop should auto-focus a newly opened picture, not only on mode switch.
+  useEffect(() => {
+    if (imageMeta && params.mode === "smartCrop") void handleRunAutoCrop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageMeta?.imageId]);
 
   const handleSaveCustomPreset = useCallback(
     (label: string, width: number, height: number) => {
@@ -395,6 +406,17 @@ export function App() {
           )}
         </div>
       </header>
+
+      {imageMeta && loadError && (
+        <button
+          type="button"
+          onClick={() => setLoadError(null)}
+          title="Dismiss"
+          className="shrink-0 px-3 py-1.5 bg-rose-500/15 border-b border-rose-500/30 text-xs text-rose-200 text-left break-all"
+        >
+          {loadError}
+        </button>
+      )}
 
       {/* Main Studio Area */}
       <div className="flex-1 flex flex-col min-[900px]:flex-row min-h-0 overflow-hidden">

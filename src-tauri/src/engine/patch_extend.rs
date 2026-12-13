@@ -607,9 +607,9 @@ fn composite_foreground_seam_blend(
     let fh_px = fg_h as f32 * f_frac;
 
     let left_exposed = placed.x > 0;
-    let right_exposed = placed.x + placed.w as i32 <= canvas.width() as i32;
+    let right_exposed = placed.x + (placed.w as i32) < canvas.width() as i32;
     let top_exposed = placed.y > 0;
-    let bot_exposed = placed.y + placed.h as i32 <= canvas.height() as i32;
+    let bot_exposed = placed.y + (placed.h as i32) < canvas.height() as i32;
 
     let fg_raw = fg.as_raw();
     canvas.as_mut().par_chunks_mut(tw * 4).enumerate().for_each(|(ty, row)| {

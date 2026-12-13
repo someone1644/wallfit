@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use image::{imageops::FilterType, RgbaImage};
 use serde::Serialize;
@@ -18,8 +18,8 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 pub struct CachedSource {
     pub id: u64,
     pub filename: String,
-    pub full: RgbaImage,
-    pub preview: RgbaImage,
+    pub full: Arc<RgbaImage>,
+    pub preview: Arc<RgbaImage>,
 }
 
 #[derive(Default)]
@@ -58,8 +58,8 @@ fn store_loaded_image(
     *guard = Some(CachedSource {
         id,
         filename: filename.clone(),
-        full,
-        preview,
+        full: Arc::new(full),
+        preview: Arc::new(preview),
     });
 
     Ok(LoadedImageMeta {
@@ -71,7 +71,7 @@ fn store_loaded_image(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_image_path(state: State<AppState>, path: String) -> Result<LoadedImageMeta, String> {
     let bytes = std::fs::read(&path).map_err(|e| format!("Failed to read file {path}: {e}"))?;
     let filename = PathBuf::from(&path)
@@ -82,7 +82,7 @@ pub fn load_image_path(state: State<AppState>, path: String) -> Result<LoadedIma
     store_loaded_image(&state, &bytes, filename)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn load_image_bytes(
     state: State<AppState>,
     bytes: Vec<u8>,
@@ -91,7 +91,7 @@ pub fn load_image_bytes(
     store_loaded_image(&state, &bytes, filename)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_auto_crop_offset(
     state: State<AppState>,
     target_width: u32,
@@ -111,7 +111,7 @@ pub fn get_auto_crop_offset(
     ))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn render_preview(
     state: State<AppState>,
     params: RenderParams,
@@ -129,7 +129,7 @@ pub fn render_preview(
     Ok(Response::new(jpeg))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn render_before_preview(
     state: State<AppState>,
     target_width: u32,
@@ -148,7 +148,7 @@ pub fn render_before_preview(
     Ok(Response::new(jpeg))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_image_to_path(
     state: State<AppState>,
     params: RenderParams,
@@ -175,7 +175,7 @@ pub fn export_image_to_path(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn export_image_to_cache(
     app: AppHandle,
     state: State<AppState>,

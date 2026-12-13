@@ -36,6 +36,9 @@ pub fn render_image(src: &RgbaImage, params: &RenderParams, max_dim: Option<u32>
         None => (orig_tw, orig_th, false),
     };
 
+    // Size of this render relative to the export; scales pixel-valued settings.
+    let px_scale = tw.max(th) as f32 / orig_tw.max(orig_th) as f32;
+
     let mut result = match params.mode {
         FitMode::SeamlessFade => seamless_fade::render(
             src,
@@ -54,6 +57,7 @@ pub fn render_image(src: &RgbaImage, params: &RenderParams, max_dim: Option<u32>
             params.offset_y,
             params.scale,
             &params.blur,
+            px_scale,
         ),
         FitMode::PatchExtend => patch_extend::render(
             src,
@@ -271,6 +275,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn auto_crop_offset_moves_toward_subject() {
+        // Wide grey scene with the only detail near the right edge, cropped to a square.
+        let mut img = RgbaImage::from_pixel(400, 100, Rgba([90, 90, 90, 255]));
+        for y in 30..70 {
+            for x in 330..370 {
+                img.put_pixel(x, y, Rgba([250, 40, 40, 255]));
+            }
+        }
+        let (ox, oy) = smart_crop::compute_auto_crop_offset(&img, 100, 100, &None);
+        let out = smart_crop::render(&img, 100, 100, ox, oy, 1.0);
+        assert!(
+            out.pixels().any(|p| p[0] > 200 && p[1] < 100),
+            "subject was cropped out, offset=({ox},{oy})"
+        );
+    }
+
+    #[test]
+    fn edges_flush_with_canvas_are_not_faded() {
+        // Pillarboxed: the photo touches top and bottom exactly, so both rows stay sharp.
+        let mut src = RgbaImage::from_pixel(100, 100, Rgba([10, 10, 10, 255]));
+        for x in 0..100 {
+            src.put_pixel(x, 99, Rgba([250, 250, 250, 255]));
+        }
+        let params = RenderParams::with_mode(200, 100, FitMode::SeamlessFade);
+        let out = seamless_fade::render(&src, 200, 100, 0.0, 0.0, 1.0, &params.seamless);
+        assert!(out.get_pixel(100, 99)[0] > 200, "bottom row was faded");
     }
 
     #[test]

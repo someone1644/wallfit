@@ -17,6 +17,7 @@ pub fn render(
     offset_y: f32,
     scale: f32,
     params: &BlurParams,
+    px_scale: f32,
 ) -> RgbaImage {
     let tw = target_w.max(1);
     let th = target_h.max(1);
@@ -25,7 +26,7 @@ pub fn render(
     let bw = (tw / 4).max(48);
     let bh = (th / 4).max(48);
     let cover_crop = cover_crop_resize(src, bw, bh);
-    let sigma = (params.blur_radius.clamp(2.0, 160.0) * (bw.max(bh) as f32 / tw.max(th) as f32)).max(1.0);
+    let sigma = (params.blur_radius.clamp(2.0, 160.0) * px_scale * (bw.max(bh) as f32 / tw.max(th) as f32)).max(1.0);
     let blurred_small = fast_blur_rgba(&cover_crop, sigma);
     let mut canvas = image::imageops::resize(&blurred_small, tw, th, FilterType::Triangle);
 
@@ -54,7 +55,7 @@ pub fn render(
 
     match params.edge_style {
         EdgeStyle::SoftFeather => composite_soft_feather(&mut canvas, &fg, placed, params.feather),
-        EdgeStyle::ElevatedCard => composite_elevated_card(&mut canvas, &fg, placed, params),
+        EdgeStyle::ElevatedCard => composite_elevated_card(&mut canvas, &fg, placed, params, px_scale),
     }
 
     canvas
@@ -95,9 +96,9 @@ fn composite_soft_feather(
     let fh_px = fg_h as f32 * f_frac;
 
     let left_exposed = placed.x > 0;
-    let right_exposed = placed.x + placed.w as i32 <= canvas.width() as i32;
+    let right_exposed = placed.x + (placed.w as i32) < canvas.width() as i32;
     let top_exposed = placed.y > 0;
-    let bot_exposed = placed.y + placed.h as i32 <= canvas.height() as i32;
+    let bot_exposed = placed.y + (placed.h as i32) < canvas.height() as i32;
 
     let fg_raw = fg.as_raw();
     canvas.as_mut().par_chunks_mut(tw * 4).enumerate().for_each(|(ty, row)| {
@@ -146,6 +147,7 @@ fn composite_elevated_card(
     fg: &RgbaImage,
     placed: super::types::PlacedRect,
     params: &BlurParams,
+    px_scale: f32,
 ) {
     let tw = canvas.width() as usize;
     let th = canvas.height() as usize;
@@ -153,7 +155,8 @@ fn composite_elevated_card(
     let fg_h = fg.height() as f32;
 
     // Scale corner radius proportionally to card size
-    let rad = (params.corner_radius.clamp(0.0, 120.0) * (fg_w.min(fg_h) / 900.0).max(0.35))
+    let size_factor = (fg_w.min(fg_h) / px_scale / 900.0).max(0.35);
+    let rad = (params.corner_radius.clamp(0.0, 120.0) * size_factor * px_scale)
         .min(fg_w * 0.45)
         .min(fg_h * 0.45);
 

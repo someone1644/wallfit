@@ -105,6 +105,9 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageMeta.imageId, maskClearSignal]);
 
+  // Seam carving moves pixels around, so paint on the untouched framing instead.
+  const paintOnOriginal = brushActive && params.mode === "seamCarve";
+
   const placedNorm = useMemo(
     () =>
       computePlacedRectNormalized(
@@ -112,9 +115,10 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         imageMeta.height,
         params.targetWidth,
         params.targetHeight,
-        params.offsetX,
-        params.offsetY,
-        params.scale
+        paintOnOriginal ? 0 : params.offsetX,
+        paintOnOriginal ? 0 : params.offsetY,
+        paintOnOriginal ? 1 : params.scale,
+        params.mode
       ),
     [
       imageMeta.width,
@@ -124,6 +128,8 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       params.offsetX,
       params.offsetY,
       params.scale,
+      params.mode,
+      paintOnOriginal,
     ]
   );
 
@@ -202,7 +208,11 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         pinchDist: null,
       };
     } else if (activePointers.current.size === 2) {
-      isPainting.current = false;
+      if (isPainting.current) {
+        isPainting.current = false;
+        lastBrushPt.current = null;
+        exportMaskB64();
+      }
       const pts = Array.from(activePointers.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       panStart.current = {
@@ -238,13 +248,20 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       const pts = Array.from(activePointers.current.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       const ratio = dist / Math.max(10, panStart.current.pinchDist);
-      const nextScale = Math.min(3.5, Math.max(0.35, panStart.current.scale * ratio));
+      const minScale = params.mode === "smartCrop" ? 1.0 : 0.35;
+      const nextScale = Math.min(3.5, Math.max(minScale, panStart.current.scale * ratio));
       onUpdatePlacement(params.offsetX, params.offsetY, nextScale, true);
-    } else if (activePointers.current.size === 1) {
-      const dx = (e.clientX - panStart.current.x) / (frameSize.width * 0.5);
-      const dy = (e.clientY - panStart.current.y) / (frameSize.height * 0.5);
-      const nextOx = Math.min(1.2, Math.max(-1.2, panStart.current.ox + dx));
-      const nextOy = Math.min(1.2, Math.max(-1.2, panStart.current.oy + dy));
+    } else if (activePointers.current.size === 1 && !brushActive) {
+      const crop = params.mode === "smartCrop";
+      const spanX = crop ? placedNorm.wFrac - 1 : 1;
+      const spanY = crop ? placedNorm.hFrac - 1 : 1;
+      const limit = crop ? 1 : 1.2;
+      const dx =
+        spanX > 0.001 ? (e.clientX - panStart.current.x) / (frameSize.width * 0.5 * spanX) : 0;
+      const dy =
+        spanY > 0.001 ? (e.clientY - panStart.current.y) / (frameSize.height * 0.5 * spanY) : 0;
+      const nextOx = Math.min(limit, Math.max(-limit, panStart.current.ox + dx));
+      const nextOy = Math.min(limit, Math.max(-limit, panStart.current.oy + dy));
       onUpdatePlacement(nextOx, nextOy, params.scale, true);
     }
   };
@@ -260,6 +277,16 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       isPainting.current = false;
       lastBrushPt.current = null;
       exportMaskB64();
+    } else if (panStart.current && activePointers.current.size === 1) {
+      const [rest] = activePointers.current.values();
+      panStart.current = {
+        x: rest.x,
+        y: rest.y,
+        ox: params.offsetX,
+        oy: params.offsetY,
+        scale: params.scale,
+        pinchDist: null,
+      };
     } else if (panStart.current && activePointers.current.size === 0) {
       panStart.current = null;
       onUpdatePlacement(params.offsetX, params.offsetY, params.scale, false);
@@ -268,7 +295,6 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (brushActive) return;
-    e.preventDefault();
     const factor = e.deltaY < 0 ? 1.07 : 0.93;
     const minScale = params.mode === "smartCrop" ? 1.0 : 0.35;
     const nextScale = Math.min(3.5, Math.max(minScale, params.scale * factor));
@@ -305,7 +331,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         }`}
       >
         {/* After (Redrawn) Image */}
-        {afterUrl && !peekOriginal && (
+        {afterUrl && !peekOriginal && !paintOnOriginal && (
           <img
             src={afterUrl}
             alt="WallFit preview"
@@ -315,7 +341,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         )}
 
         {/* Peek Original or Full Before Fallback */}
-        {(peekOriginal || !afterUrl) && beforeUrl && (
+        {(peekOriginal || paintOnOriginal || !afterUrl) && beforeUrl && (
           <img
             src={beforeUrl}
             alt="Original framing"
@@ -325,7 +351,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         )}
 
         {/* Before / After Split Overlay */}
-        {compareMode && !peekOriginal && beforeUrl && afterUrl && (
+        {compareMode && !peekOriginal && !paintOnOriginal && beforeUrl && afterUrl && (
           <>
             <div
               className="absolute inset-0 pointer-events-none overflow-hidden"
@@ -342,6 +368,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
             <div
               onPointerDown={(e) => {
                 e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
                 setDraggingSplit(true);
               }}
               style={{ left: `${splitPos * 100}%` }}
