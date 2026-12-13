@@ -46,8 +46,8 @@ npm run tauri build
 
 ### Build Android APK (PowerShell)
 ```powershell
-$env:JAVA_HOME = "C:\Users\advai\AppData\Local\Android\jdk-21"
-$env:ANDROID_HOME = "C:\Users\advai\AppData\Local\Android\Sdk"
+$env:JAVA_HOME = "$env:LOCALAPPDATA\Android\jdk-21"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 $env:NDK_HOME = "$env:ANDROID_HOME\ndk\27.3.13750724"
 npx tauri android build --apk --debug --target aarch64
 ```
