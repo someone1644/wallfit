@@ -80,6 +80,17 @@ jobs:
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
       - run: npm ci
       - run: npx tauri android build --apk --debug --target aarch64
+      - name: Check 16 KB page alignment
+        run: |
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
+          unzip -q "$apk" 'lib/arm64-v8a/*.so' -d apk-libs
+          readelf="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for so in apk-libs/lib/arm64-v8a/*.so; do
+            if "$readelf" -lW "$so" | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit !bad }'; then
+              echo "$so is not 16 KB aligned"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: wallfit-android-debug-apk
